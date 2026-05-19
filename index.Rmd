@@ -1,0 +1,94 @@
+---
+title: "Procesamiento DataSINADEF"
+author: "Diego Luyo"
+date: "2026-05-19"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+library(tidyverse)
+
+
+defunciones <- read_csv("SINADEF_DATOS_ABIERTOS.csv") 
+
+```
+```{r}
+# NOMBRES DE COLUMNAS 
+# Limpiar tildes, ñ, espacios y mayúsculas en nombres
+names(defunciones) <- names(defunciones) %>%
+  toupper() %>%
+  trimws() %>%
+  str_replace_all("Á", "A") %>%
+  str_replace_all("É", "E") %>%
+  str_replace_all("Í", "I") %>%
+  str_replace_all("Ó", "O") %>%
+  str_replace_all("Ú", "U") %>%
+  str_replace_all("Ñ", "N") %>%
+  str_replace_all(" ", "_")
+```
+
+```{r}
+# COLUMNAS DE TEXTO: espacios y mayúsculas 
+cols_texto <- c("DEPARTAMENTO_FALLECIMIENTO", "PROVINCIA_FALLECIMIENTO",
+                "DISTRITO_FALLECIMIENTO", "TIPO_CDEF", "TIPO_SEGURO",
+                "SEXO", "TIEMPO_EDAD", "ESTADO_CIVIL",
+                "NIVEL_DE_INSTRUCCION", "ETNIA", "PAIS_DOMICILIO",
+                "DEPARTAMENTO_DOMICILIO", "PROVINCIA_DOMICILIO",
+                "DISTRITO_DOMICILIO", "TIPO_LUGAR", "INSTITUCION",
+                "MUERTE_VIOLENTA", "NECROPSIA")
+
+defunciones <- defunciones %>%
+  mutate(across(all_of(cols_texto), ~ trimws(toupper(.))))
+```
+
+```{r}
+# ─UBIGEO: proteger cero inicial 
+defunciones <- defunciones %>%
+  mutate(COD_UBIGEO_DOMICILIO = trimws(COD_UBIGEO_DOMICILIO))
+```
+
+```{r}
+# ── 5. ANIO y MES 
+defunciones <- defunciones %>%
+  mutate(MES = as.integer(MES))
+
+```
+
+```{r}
+# Eliminar columnas donde todo es NA
+defunciones <- defunciones %>%
+  select(where(~ !all(is.na(.))))
+```
+
+```{r}
+data_limpia <- defunciones %>%
+  filter(ANIO %in% c(2019, 2020))
+```
+
+```{r}
+# RATIO POR PROVINCIA 
+totales <- data_limpia %>%
+  group_by(PROVINCIA_FALLECIMIENTO, ANIO) %>%
+  summarise(total_muertes = n(), .groups = "drop")
+
+ratio <- totales %>%
+  pivot_wider(names_from = ANIO, values_from = total_muertes,
+              names_prefix = "muertes_") %>%
+  mutate(ratio_2020_2019 = muertes_2020 / muertes_2019)
+```
+
+```{r}
+#LIMPIAR FILAS
+ratio_limpio <- ratio %>%
+  filter(!PROVINCIA_FALLECIMIENTO %in% c("EXTRANJERO", "SIN REGISTRO"))
+```
+
+```{r}
+write.csv(ratio_limpio,"ratio_muertes_provincia.csv", row.names = FALSE)
+```
+
+
